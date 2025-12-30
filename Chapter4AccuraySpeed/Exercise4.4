@@ -1,0 +1,16 @@
+import numpy as np
+import math
+import time
+
+start=time.time()
+N=10**8
+h=2/N
+x=np.linspace(-1,1,N)
+y=np.sqrt(1-x*x)
+Integral=np.sum(h*y)
+end=time.time()
+    
+print(Integral)
+print(end-start)
+
+

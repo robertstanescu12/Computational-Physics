@@ -1,0 +1,15 @@
+num=input('Gimme a number to see the value of its factorial!')
+num_int=int(num)
+num_float=float(num)
+
+factorial_int=1
+factorial_float=1
+
+for i in range(1,num_int+1):
+    factorial_int=factorial_int*i
+
+for i in range(1,num_int+1):
+    factorial_float=factorial_float*float(i)
+
+print(f'This is the factorial calculated with integer values: {factorial_int}')
+print(f'This is the factorial calculated with float values: {factorial_float}')

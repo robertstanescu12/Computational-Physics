@@ -1,0 +1,136 @@
+import numpy as np
+import matplotlib.pyplot as plt
+import matplotlib.animation as animation
+from matplotlib.widgets import Slider
+from numba import njit
+import random
+import time
+
+# ------------------------
+# PARAMETERS
+# ------------------------
+Nx, Ny = 300, 300       # lattice size
+epsilon = 1.0     # interaction strength
+T = 0.5              # temperature
+mu = -2.0              # chemical potential
+N = 45000          # initial number of particles
+
+STEPS_PER_FRAME = 1
+FPS = 30
+NO_SEC = 15
+
+# ------------------------
+# INITIALIZE LATTICE
+# ------------------------
+arr = np.zeros((Ny, Nx), dtype=np.int8)
+idx = np.random.choice(Nx * Ny, N, replace=False)
+arr.flat[idx] = 1
+
+# Precompute checkerboard mask
+cb_mask = (np.indices((Ny, Nx)).sum(axis=0) % 2)
+
+# ------------------------
+# NUMBA-ACCELERATED FUNCTIONS
+# ------------------------
+@njit
+def glauber_step(arr, Nx, Ny, epsilon, mu, T, parity, cb_mask):
+    for y in range(Ny):
+        for x in range(Nx):
+            if cb_mask[y, x] != parity:
+                continue
+            n = arr[y, x]
+
+            # Moore neighborhood sum
+            nn = (
+                arr[(y-1)%Ny, x] +arr[y, (x-1)%Nx]+ arr[y, (x+1)%Nx] + arr[(y+1)%Ny, x] 
+            )
+            
+            dE = (2*n - 1)*(epsilon*nn + mu) #n=0 or n=1
+
+            if np.random.random() < 1/(1+ np.exp(dE / T)) :
+                arr[y, x] = 1 - n
+    
+
+def evolve(arr, steps, Nx, Ny, epsilon, mu, T, cb_mask):
+    for _ in range(steps):
+         glauber_step(arr, Nx, Ny, epsilon, mu, T, 0, cb_mask)
+         glauber_step(arr, Nx, Ny, epsilon, mu, T, 1, cb_mask)
+
+# ------------------------
+# SETUP PLOT
+# ------------------------
+
+fig = plt.figure()
+gs = fig.add_gridspec(2, 2, wspace=0.3,  width_ratios=[1,2], height_ratios=[1,2])
+
+# Lattice plot
+ax_lattice = fig.add_subplot(gs[:,1])
+im = ax_lattice.imshow(arr, cmap="Blues", animated=True)
+ax_lattice.set_xticks([])
+ax_lattice.set_yticks([])
+
+# 2D control panel for T vs μ
+ax_panel = fig.add_subplot(gs[0,0])
+ax_panel.set_xlim(0.01, 1.00)
+ax_panel.set_ylim(-4.0, 0.00)
+ax_panel.set_xlabel("Temperature")
+ax_panel.set_ylabel("Chemical Potential")
+ax_panel.tick_params(direction='in', length=6, width=1)
+panel_point, = ax_panel.plot(T,mu, 'ro')
+
+
+def on_panel_click(event):
+    global T, mu
+    if event.inaxes == ax_panel:
+        T = np.clip(event.xdata, 0.01, 2.0)
+        mu = np.clip(event.ydata, -4.0, 0.0)
+        panel_point.set_xdata([T])
+        panel_point.set_ydata([mu])
+        fig.canvas.draw_idle()
+
+fig.canvas.mpl_connect('button_press_event', on_panel_click)
+fig.canvas.mpl_connect('motion_notify_event', on_panel_click)  # drag updates
+
+# Density map
+
+# panel_Nx = 100
+# panel_Ny = 100
+
+# STEPS_EQ = 100
+
+# T_vals = np.linspace(0.01, 1.00, panel_Nx)
+# mu_vals = np.linspace(-4.00, 0.00, panel_Ny)
+
+# density_map = np.zeros((panel_Ny, panel_Nx))
+
+# for iy, mu_val in enumerate(mu_vals):
+#     for ix, T_val in enumerate(T_vals):
+#         arr = np.zeros((Ny, Nx), dtype=np.int8)
+#         idx = np.random.choice(Nx * Ny, N, replace=False)
+#         arr.flat[idx] = 1 
+#         evolve(arr, STEPS_EQ, Nx, Ny, epsilon, mu_val, T_val, cb_mask)
+#         density_map[iy, ix] = arr.mean()
+
+density_map = np.loadtxt('density_map1.txt')
+
+panel_img = ax_panel.imshow(
+    density_map,
+    extent=[0.0, 1.0, -4.0, 0.0],
+    origin='lower',
+    cmap='Blues',  # or any colormap
+    alpha=0.8,
+    aspect='auto'
+)
+
+# ------------------------
+# ANIMATION LOOP
+# ------------------------
+def update(frame):
+    evolve(arr, STEPS_PER_FRAME, Nx, Ny, epsilon, mu, T, cb_mask)
+    im.set_array(arr)
+    return im,
+
+anim = animation.FuncAnimation(fig, update, interval=1000/FPS, blit=True, frames=NO_SEC*FPS)
+plt.show()
+
+

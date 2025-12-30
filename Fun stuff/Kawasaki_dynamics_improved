@@ -1,0 +1,112 @@
+import numpy as np
+import matplotlib.pyplot as plt
+import matplotlib.animation as animation
+from matplotlib.widgets import Slider
+from numba import njit
+
+Nx, Ny = 300, 300
+Np = 40000
+
+Eint = 1.0
+T = 1.0
+g0 = 2.0
+
+ITERATIONS_PER_FRAME = 5000
+FPS = 30
+NSEC = 20
+
+arr = np.zeros((Ny, Nx), dtype=np.int8)
+idx = np.random.choice(Nx * Ny, Np, replace=False)
+arr.flat[idx] = 1
+
+@njit
+def interaction_energy(arr, x, y, Nx, Ny, Eint):
+    e = 0.0
+    for dx in (-1, 0, 1):
+        for dy in (-1, 0, 1):
+            if dx == 0 and dy == 0:
+                continue
+            if not 0<=x+dx<=Nx or not 0<=y+dy<=Ny: #boundary conditions
+                continue
+            if abs(dx) and abs(dy):
+                e -= 0.5*Eint * arr[(y + dy) % Ny, (x + dx) % Nx]
+            else:
+                e -= Eint * arr[(y + dy) % Ny, (x + dx) % Nx]
+    return e
+
+
+@njit
+def pick_occupied(arr, Nx, Ny):
+    while True:
+        x = np.random.randint(0, Nx)
+        y = np.random.randint(0, Ny)
+        if arr[y, x] == 1:
+            return x, y
+
+@njit
+def pick_empty(arr, Nx, Ny):
+    while True:
+        x = np.random.randint(0, Nx)
+        y = np.random.randint(0, Ny)
+        if arr[y, x] == 0:
+            return x, y
+
+@njit
+def kawasaki_step(arr, Nx, Ny, Eint, T):
+    x1, y1 = pick_occupied(arr, Nx, Ny)
+    x2, y2 = pick_empty(arr, Nx, Ny)
+
+    r1=np.sqrt((x1-Nx/2)**2+(y1-Ny/2)**2)+1
+    r2=np.sqrt((x2-Nx/2)**2+(y2-Ny/2)**2)+1
+
+    E1 = interaction_energy(arr, x1, y1, Nx, Ny, Eint) - g0*y1
+    E2 = interaction_energy(arr, x2, y2, Nx, Ny, Eint) - g0*y2
+
+    dE = E2 - E1
+
+    if dE<=0 or np.random.random() < np.exp(-dE / T):
+        arr[y1, x1] = 0
+        arr[y2, x2] = 1
+
+
+
+@njit
+def evolve(arr, steps, Nx, Ny, Eint, T):
+    for _ in range(steps):
+        kawasaki_step(arr, Nx, Ny, Eint, T)
+
+# Figure
+fig, ax = plt.subplots()
+plt.subplots_adjust(bottom=0.25)
+
+im = ax.imshow(arr, cmap="Blues", animated=True)
+ax.set_xticks([])
+ax.set_yticks([])
+
+# Slider
+ax_temp = plt.axes([0.25, 0.10, 0.5, 0.03])
+slider_temp = Slider(ax_temp,'Temperature',-2.0,2.0,valinit=0.0)
+slider_temp.valtext.set_text(f'{T:.2f}')
+
+def update_temp(val):
+    global T
+    T=10**slider_temp.val
+    slider_temp.valtext.set_text(f'{T:.2f}')
+
+slider_temp.on_changed(update_temp)
+
+# Animation 
+def update(frame):
+    evolve(arr, ITERATIONS_PER_FRAME, Nx, Ny, Eint, T)
+    im.set_array(arr)
+    return im,
+
+anim = animation.FuncAnimation(
+    fig,
+    update,
+    interval=1000 / FPS,
+    blit=True,
+    frames=NSEC*FPS
+)
+
+plt.show()

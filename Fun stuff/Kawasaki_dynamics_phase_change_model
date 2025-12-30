@@ -1,0 +1,129 @@
+import matplotlib.pyplot as plt 
+import matplotlib.animation as animation
+from matplotlib.widgets import Slider
+import numpy as np 
+
+ITERATIONS_PER_FRAME = 1000
+# Interaction energy.
+Eint = 10
+# Temperature.
+T = 1.0
+# Field size.
+Nx, Ny = 50, 50
+# Number of particles.
+Np = 1000
+
+# Create Nx*Ny array whose elements have value 1 if they are occupied by a molecule and 0 if they are vacant 
+arr = np.zeros(Nx * Ny)
+# Choose Np random sites for the initial particle positions.
+pjdx = np.random.choice(range(Nx * Ny), Np, replace=False) #1d array with indexes of particle locations in arr
+arr[pjdx] = 1
+arr = arr.reshape((Ny, Nx))
+
+def get_arr_indexes(idx : int)->tuple:
+    '''
+    Gets indexes from 
+    '''
+    ix = idx // Ny
+    iy = idx - ix * Ny
+    return ix, iy
+
+def get_interaction_energy(ix, iy):
+    """Return the interaction energy at field index (iy, ix)."""
+
+    dirs = ((-1, -1), (0, -1), (1, -1),
+            (-1, 0), (1, 0),
+            (-1, 1), (0, 1), (1, 1))
+    nneighbours = 0
+    for (idx, idy) in dirs:
+        if arr[(iy + idy) % Ny, (ix + idx) % Nx]:
+            nneighbours += 1
+    return -nneighbours * Eint
+
+# The total interaction energy of the system...
+#E = sum(get_interaction_energy(*get_arr_indexes(idx)) for idx in pjdx)
+# ...relative to the starting energy
+E = 0
+
+def update_arr(arr, E):
+    """
+    Update the field by moving a particle into a vacant site,
+    conditional that site's before and after interaction energy.
+    """
+
+    # Pick a particle by randomly choosing its index in pjdx.
+    ipjdx1: int= np.random.choice(range(Np)) # random index of pjdx
+    # pjdx1 is not the index into the flattened arr array giving
+    # the particle's location in the field.
+    pjdx1: int= pjdx[ipjdx1] #index of a random particle (location in arr)
+    # Now pick a random vacant site.
+    while True:
+        # Pick a random site (which might be occupied).
+        pjdx2 = np.random.choice(range(Nx * Ny), replace=False)
+        if pjdx2 not in pjdx:
+            # This site is vacant: we're done.
+            break
+    # Get the x,y indexes of the occupied and vacant sites.
+    c1x, c1y = get_arr_indexes(pjdx1)
+    c2x, c2y = get_arr_indexes(pjdx2)
+    # Determine the interaction energy at the current occupied site.
+    E1 = get_interaction_energy(c1x, c1y)
+    # Determine the interaction energy if the vacant site were occupied.
+    E2 = get_interaction_energy(c2x, c2y)
+
+    q_exp=-(E2 - E1)/T #
+    if q_exp<10:
+        q = np.exp(q_exp)
+        # With probability q / (1 + q), move the particle.
+        if np.random.random() < q / (1 + q):
+            pjdx[ipjdx1] = pjdx2
+            arr[c2y, c2x] = 1
+            arr[c1y, c1x] = 0
+            E += E2 - E1
+    else:
+        pjdx[ipjdx1] = pjdx2
+        arr[c2y, c2x] = 1
+        arr[c1y, c1x] = 0
+        E += E2 - E1
+    return E
+
+
+# Set up the plots.
+fig, ax = plt.subplots()
+plt.subplots_adjust(left=0.1,bottom=0.20)
+im = ax.imshow(arr, cmap="Blues")
+ax.set_xticks([])
+ax.set_yticks([])
+
+#Create Slider for Temperature
+ax_temp = plt.axes([0.25, 0.10, 0.5, 0.03])
+slider_temp = Slider(ax_temp,'Temperature',-2.0,2.0,valinit=0.0)
+slider_temp.valtext.set_text(f'{T:.2f}')
+
+def update_temp(val):
+    global T
+    T=10**slider_temp.val
+    slider_temp.valtext.set_text(f'{T:.2f}')
+
+def init():
+    im.set_data(arr)
+    return im,
+
+def advance(i, E):
+    for j in range(ITERATIONS_PER_FRAME):
+        E = update_arr(arr, E)
+    im.set_array(arr)
+    return im,
+
+slider_temp.on_changed(update_temp)
+
+nsec = 10
+fps = 30
+anim = animation.FuncAnimation(
+                               fig, 
+                               advance,
+                               fargs=(E,),
+                               frames=nsec * fps,
+                               interval=1000 / fps, # in ms
+                               )
+plt.show()

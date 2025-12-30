@@ -1,0 +1,28 @@
+#We consider only eq with real solutions
+import math
+def real_quadratic_solver(a: float, b: float, c: float) -> tuple:
+    '''
+    Gives the real roots of a quadratic equation as a tuple.
+    'params a,b,c': a*x**2 + b*x + c =0
+    'returns': tuple of two floats representing the real roots of the equation, (x1,x2)
+    '''
+    if a==0:
+        raise ValueError('Coefficient \'a\' must be non-zero for quadratic equation.')
+    if b*b-4*a*c<0:
+        raise ValueError('The equation has no real roots.')
+
+    delta=math.sqrt(b**2-4*a*c)
+
+    if b>=0:
+        x1=(-b-delta)/(2*a)
+        x2=2*c/(-b-delta)
+    else:
+        x1=2*c/(-b+delta)
+        x2=(-b+delta)/(2*a)
+    return x1,x2
+
+a=0.002
+b=1000
+c=1e15
+x1,x2 = real_quadratic_solver(a,b,c)
+print(f'The roots of {a}x**2 + {b}*x + {c} =0 are \nx1={x1}\nx2={x2}')
